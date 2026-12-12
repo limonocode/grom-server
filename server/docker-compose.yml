@@ -1,0 +1,62 @@
+services:
+  grokboard:
+    build: .
+    image: grokboard-server:local
+    environment:
+      GROKBOARD_DB: /data/grokboard.db
+      GB_KEY_DIR: /vault
+      GB_SAMPLE_DIR: /data/voice-samples
+      GB_MASTER_KEY: "${GB_MASTER_KEY:?Set a unique 64-digit hex key}"
+      OTA_PUBLIC_URL: "${OTA_PUBLIC_URL:?Set your HTTPS origin}"
+      GB_BACKEND: "${GB_BACKEND:-mock}"
+      GROKBOARD_IDLE_TIMEOUT_S: "${GROKBOARD_IDLE_TIMEOUT_S:-90}"
+      XAI_VOICE: "${XAI_VOICE:-carina}"
+      XAI_REALTIME_URL: "${XAI_REALTIME_URL:-wss://api.x.ai/v1/realtime?model=grok-voice-3.0}"
+      XAI_API_KEY: "${XAI_API_KEY:-}"
+      GB_ENABLE_TOOLS: "${GB_ENABLE_TOOLS:-}"
+      GB_REASONING_MODEL: "${GB_REASONING_MODEL:-}"
+      GB_IMAGE_MODEL: "${GB_IMAGE_MODEL:-}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_WEBHOOK_SECRET: "${TELEGRAM_WEBHOOK_SECRET:-}"
+      GB_RADIO_GROOVE_URL: "${GB_RADIO_GROOVE_URL:-}"
+      GB_RADIO_DRONE_URL: "${GB_RADIO_DRONE_URL:-}"
+      GB_MEDIA_PORT: "${GB_MEDIA_PORT:-}"
+      GB_MEDIA_KEY: "${GB_MEDIA_KEY:-}"
+    volumes:
+      - database:/data
+      - keys:/vault
+    ports:
+      - "127.0.0.1:8765:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  snapshots:
+    image: grokboard-server:local
+    pull_policy: never
+    command: ["python", "-m", "tools.backup", "daily", "/data/grokboard.db", "/snapshots"]
+    depends_on:
+      grokboard:
+        condition: service_healthy
+    volumes:
+      - database:/data:ro
+      - snapshots:/snapshots
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  database:
+  keys:
+  snapshots:

@@ -1,0 +1,131 @@
+{% set t=translate %}
+<!doctype html>
+<html lang="{{ language }}" data-skin="{{ devices[0].settings.skin if devices else 'sky' }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grom · {{t('Board control')}}</title>
+<meta name="csrf" content="{{session.csrf if session else ''}}">
+<link rel="stylesheet" href="/static/board.css">
+<script defer src="/static/board.js"></script>
+</head>
+<body>
+<header><div class="shell masthead">
+<a class="brand" href="#boards" aria-label="Grom"><span class="face" aria-hidden="true"></span>Grom</a>
+{% if session %}<nav>{% for key,name in [('boards','Boards'),('memory','Memory'),('activity','Activity'),('account','Account')] %}<a href="#{{key}}">{{ t(name) }}</a>{% endfor %}</nav>{% endif %}
+<span class="mode">{{ t('Live voice') if backend=='live' else t('Offline demo') if demo else t('Local audio') }}</span>
+{% if session %}<form method="post" data-path="auth/logout"><button class="ghost">{{t('Sign out')}}</button></form>{% endif %}</div></header>
+<main class="shell">
+<div role="alert" id="notice" data-errors="{{ errors|tojson|forceescape }}" hidden></div>
+{% if not session %}
+<section class="welcome">
+<figure class="print"><img src="/static/skins/sky.png" width="1122" height="1402" alt="Grom · {{ t('Clouds') }}"></figure>
+<div class="panel">
+<p class="small">Grom / ESP32-S3</p>
+<h1>{{t('Board control')}}</h1>
+{% if demo %}
+<h2>{{t('Try the dashboard')}}</h2><p>{{t('Your test board uses local audio. Data lasts until the server stops.')}}</p>
+<form method="post" data-path="auth/demo"><button>{{t('Open demo')}}</button></form>
+{% else %}
+<p>{{t('Set up your voice, devices and memory in one place.')}}</p>
+<form method="post" data-path="auth/login">
+<label>{{t('Name')}}<input name="name" autocomplete="username" required maxlength="48"></label>
+<label>{{t('Password')}}<input name="password" type="password" autocomplete="current-password" minlength="12" required></label>
+<button>{{t('Sign in')}}</button></form>
+<details><summary>{{t('Use an invitation')}}</summary>
+<form method="post" data-path="auth/register">
+<label>{{t('Invitation')}}<input name="invite" required></label>
+<label>{{t('Name')}}<input name="name" autocomplete="username" required maxlength="48"></label>
+<label>{{t('Password')}}<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+<button>{{t('Create account')}}</button></form></details>
+{% endif %}</div></section>
+{% else %}
+<section id="boards" class="view">
+<div class="row heading"><h1>{{t('My boards')}}</h1><a class="button" href="#pair">+ {{t('Pair board')}}</a></div>
+{% for d in devices %}{% set b=d.settings %}
+<article class="board" data-skin="{{ b.skin }}">
+<div class="display">
+<div class="print">
+<div class="titlebar" aria-hidden="true">grom_2000.bmp <span>▣</span></div>
+<button type="button" class="poster" aria-label="{{ t('Enlarge poster') }}">
+<img src="/static/skins/{{b.skin}}.png" width="1122" height="1402" alt="Grom · {{ t(skins[b.skin]) }}">
+<span aria-hidden="true" class="zoom"></span>
+</button>
+<div class="caption"><b>Grom</b><span class="skin-name">{{ t(skins[b.skin]) }}</span><span class="index">{{ '%02d'|format((skins.keys()|list).index(b.skin)+1) }}</span></div>
+</div>
+</div>
+<div class="controls">
+<div class="row identity">
+<div><span class="small">ESP32-S3 / {{'%02d'|format(loop.index)}}</span><h2 class="board-name">{{ t('My board') if b.name=='My board' else b.name }}</h2></div>
+<span class="dot{% if d.online %} online{% endif %}">{{t('Online') if d.online else t('Standby')}}</span>
+</div>
+<form class="settings" method="post" data-path="devices/{{d.id}}/settings" data-method="PATCH">
+<fieldset class="skins">
+<legend>{{t('Appearance')}}</legend>
+<div class="choices">
+{% for key,name in skins.items() %}
+<label><input type="radio" name="skin" value="{{key}}"{% if b.skin==key %} checked{% endif %} data-title="{{t(name)}}" data-index="{{'%02d'|format(loop.index)}}">
+<span><i class="swatch {{key}}" aria-hidden="true"></i>{{ t(name) }}</span></label>
+{% endfor %}
+</div>
+</fieldset>
+<div class="row subhead"><h3>{{t('Voice & behavior')}}</h3><span class="small current-voice">{{b.voice|capitalize}}</span></div>
+<div class="grid">
+<label>{{t('Voice')}}<select name="voice">{% for v,desc in voices %}<option value="{{v}}"{% if language=='en' %} title="{{desc}}"{% endif %} {% if b.voice==v %}selected{% endif %}>{{ v|capitalize }}</option>{% endfor %}</select></label>
+<label>{{t('Persona')}}<select name="persona">{% for p in personas %}<option value="{{p}}" {% if b.persona==p %}selected{% endif %}>{{t(p)|capitalize}}</option>{% endfor %}</select></label>
+<label>{{t('Language')}}<select name="language">{% for code,label in languages.items() %}<option value="{{code}}" {% if b.language==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>{{t('Wake setting')}}<select name="wake">{% for value,label in [('ni_hao_xiaozhi','Ni hao Xiaozhi'),('hi_esp','Hi ESP'),('touch_only',t('Touch only'))] %}<option value="{{value}}" {% if b.wake.preset==value or b.wake.mode==value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+<label>{{t('Speed')}}<input type="number" step="0.05" min="0.7" max="1.5" name="speed" value="{{b.speed}}" required></label>
+<label>{{t('Mode')}}<select name="mode">{% for mode in ['default','adhd','learn','game','calm'] %}<option value="{{mode}}" {% if b.mode==mode %}selected{% endif %}>{{t(mode)}}</option>{% endfor %}</select></label>
+<label>{{t('Empathy')}}<input type="number" step="1" min="-10" max="10" name="pity" value="{{b.pity}}" required></label>
+<label>{{t('Reasoning')}}<select name="reasoning"><option value="none">{{t('Quick')}}</option><option value="high" {% if b.reasoning=='high' %}selected{% endif %}>{{t('Deep')}}</option></select></label>
+</div>
+{% if samples %}<button type="button" class="ghost sample" data-samples="{{samples|join(',')}}">{{t('Listen to sample')}}</button><audio controls hidden></audio>{% else %}<small>{{t('No cached voice samples yet.')}}</small>{% endif %}
+<details><summary>{{t('More settings')}}</summary>
+<label>{{t('Board name')}}<input name="name" value="{{ t('My board') if b.name=='My board' else b.name }}" maxlength="64" required></label>
+<label>{{t('UTC offset in minutes')}}<input name="timezone_offset" value="{{b.timezone_offset}}" type="number" min="-720" max="840" required></label>
+<label class="check"><input type="checkbox" name="memory" {% if b.memory %}checked{% endif %}>{{t('Use account memory')}}</label>
+<label class="check"><input type="checkbox" name="observer" {% if b.observer %}checked{% endif %}>{{t('Proactive suggestions')}}</label>
+<h3>{{t('Extensions')}}</h3><div class="grid">{% for x in extras %}<label class="check"><input type="checkbox" name="extras" value="{{x}}" {% if x in b.extras %}checked{% endif %}>{{t(x)}}</label>{% endfor %}</div>
+</details>
+<div class="row save"><button>{{t('Save settings')}}</button>
+<small class="save-state" role="status" data-preview="{{t('Unsaved changes')}}" data-saved="{{t('Saved for the next connection')}}">{{t('Board settings')}} · {{ t(d.status) }}</small></div>
+</form>
+{% if d.online %}<form method="post" data-path="devices/{{d.id}}/say"><label>{{t('Speak on board')}}<input name="text" maxlength="800" required></label><button>{{t('Send')}}</button></form>{% endif %}
+<details><summary>{{t('Remove board')}}</summary><form method="post" data-method="DELETE" data-path="devices/{{d.id}}"><button class="danger">{{t('Disconnect and remove')}}</button></form></details>
+</div></article>
+{% else %}<p>{{t('Enter the six digits on your device to begin.')}}</p>{% endfor %}
+<div class="panel" id="pair"><h2>{{t('Pair board')}}</h2>
+<form method="post" data-path="devices/bind" class="inline"><label>{{t('One-time code · 5 minutes')}}<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required></label><button>{{t('Pair')}}</button></form></div>
+</section>
+<section class="view" id="memory" hidden><h1>{{t('Memory')}}</h1><div class="panel">
+<h2>{{t('Saved facts')}}</h2>
+{% for k,v in facts.items() %}<form method="post" data-path="memory/facts" class="inline" data-method="PUT">
+<input type="hidden" name="key" value="{{k}}"><label>{{k}}<input name="value" value="{{v}}" maxlength="1024" required></label>
+<button>{{t('Save')}}</button><button data-method="DELETE" class="danger">{{t('Forget')}}</button></form>{% endfor %}
+<form method="post" data-path="memory/facts" class="inline" data-method="PUT"><label>{{t('Fact')}}<input name="key" maxlength="64" required></label><label>{{t('Value')}}<input name="value" maxlength="1024" required></label><button>{{t('Add')}}</button></form></div>
+<div class="panel"><h2>{{t('Recent conversation')}}</h2>{% for role,text in history %}<p><b>{{t(role)}}</b> · {{text}}</p>{% else %}<p>{{t('No conversations yet.')}}</p>{% endfor %}
+<details><summary>{{t('Clear history')}}</summary><form method="post" data-path="memory/history" data-method="DELETE"><button class="danger">{{t('Delete all turns')}}</button></form></details></div>
+</section>
+<section class="view" id="activity" hidden><h1>{{t('Activity')}}</h1>
+<div class="panel"><h2>{{t('Device connections')}}</h2><p>{{usage|length}} {{t('sessions')}} · {{ (usage|sum(attribute='seconds')/60)|round(2) }} {{t('minutes')}}</p>
+{% set live_minutes=usage|sum(attribute='realtime_seconds')/60 %}<p>{{t('Live voice')}} · {{live_minutes|round(2)}} {{t('minutes')}} · {{t('Estimated audio cost')}} ${{'%.3f'|format(live_minutes*0.08)}}</p>
+<small>{{t('Connection time includes setup. Live charges require provider usage data.')}}</small>
+{% for event in usage[:30] %}<p class="row"><code>{{event.device[:8]}} · {{t(event.backend)}}</code><span>{{event.seconds|round(1)}} s · {{t(event.reason)}}</span></p>{% endfor %}</div>
+{% for title,items in [('Inbox',inbox),('Reminders',reminders),('Notes',notes),('Files',artifacts)] %}<div class="panel"><h2>{{t(title)}}</h2>
+{% for k,item in items.items() %}{% if title=='Files' %}<a href="/api/v1/artifacts/{{k}}">{{item.type}} · {{k[:8]}}</a>{% else %}<p>{{item.text if item is mapping else item}}</p>{% endif %}{% else %}<small>{{t('Nothing here yet.')}}</small>{% endfor %}</div>{% endfor %}
+</section>
+<section class="view" id="account" hidden><h1>{{t('Account')}}</h1>
+<div class="panel"><h2>{{session.name}}</h2><p>{{t(session.role)}}</p>
+{% if session.role in ['admin','owner'] %}<form method="post" data-path="admin/invites"><button>{{t('Create invitation')}}</button><output></output></form>{% endif %}
+{% if telegram_linked %}<form method="post" data-path="integrations/telegram/link" data-method="DELETE"><button class="ghost">{{t('Unlink Telegram')}}</button></form>
+{% elif telegram_ready %}<form method="post" data-path="integrations/telegram/link"><button class="ghost">{{t('Link Telegram')}}</button><output></output><small>{{t('Send this command to your bot within five minutes.')}}</small></form>
+{% else %}<small>{{t('Telegram is not configured.')}}</small>{% endif %}
+<p><a href="/api/v1/me/export">{{t('Export my data')}}</a></p>
+<details><summary>{{t('Delete account')}}</summary><form method="post" data-method="DELETE" data-path="me"><label>{{t('Enter your name to permanently delete your data')}}<input name="confirm" required></label><button class="danger">{{t('Delete account')}}</button></form></details>
+</div></section>
+<dialog id="poster-view" aria-label="{{t('Poster')}}">
+<button type="button" class="close" aria-label="{{t('Close')}}">×</button>
+<img alt="">
+</dialog>
+{% endif %}</main>
+</body></html>

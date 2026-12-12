@@ -1,0 +1,5 @@
+# Import into the existing host Caddy after setting GB_DOMAIN in its environment.
+# Keep access logs disabled here. Requests may include device identifiers or tokens.
+{$GB_DOMAIN} {
+    reverse_proxy 127.0.0.1:8765
+}

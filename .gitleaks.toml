@@ -1,0 +1,25 @@
+title = "Grom Server secret scanner"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "public-ipv4"
+description = "Hard-coded public IPv4 address (server addresses must come from env)"
+regex = '''\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'''
+[rules.allowlist]
+regexTarget = "match"
+regexes = ['''^(127\.|10\.|192\.168\.|0\.0\.0\.0|172\.(1[6-9]|2\d|3[01])\.)''']
+paths = ['''(^|/)(pyproject\.toml|requirements.*\.txt|.*\.lock)$''']
+
+[[rules]]
+id = "mac-address"
+description = "Device MAC address"
+regex = '''\b[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}\b'''
+[rules.allowlist]
+regexes = ['''00:11:22:33:44:55''', '''aa:bb:cc:dd:ee:ff''']
+
+[[rules]]
+id = "xai-key"
+description = "xAI API key"
+regex = '''xai-[A-Za-z0-9]{20,}'''

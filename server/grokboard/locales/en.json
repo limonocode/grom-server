@@ -1,0 +1,61 @@
+{
+  "code": "en",
+  "commands": {
+    "stop": "\\b(stop|be quiet|enough)\\b",
+    "reset": "(start over|forget everything|new conversation|reset)",
+    "repeat": "\\b(repeat|say again)\\b",
+    "volume_up": "(louder|volume up)",
+    "volume_down": "(quieter|volume down)"
+  },
+  "intents": {
+    "time": "(what time|current time)",
+    "weather": "(weather|forecast)",
+    "news": "\\bnews\\b",
+    "remember": "(remember that|note that)",
+    "think_deep": "(think it through|think carefully|in detail)"
+  },
+  "emotion_lexicon": {
+    "anger": [
+      "angry",
+      "furious",
+      "annoyed",
+      "hate"
+    ],
+    "anxiety": [
+      "worried",
+      "anxious",
+      "scared",
+      "nervous"
+    ],
+    "sadness": [
+      "sad",
+      "lonely",
+      "tired",
+      "down"
+    ],
+    "joy": [
+      "great",
+      "awesome",
+      "happy",
+      "yay"
+    ],
+    "interest": [
+      "curious",
+      "why",
+      "how does",
+      "tell me"
+    ],
+    "calm": [
+      "calm",
+      "relaxed",
+      "fine"
+    ]
+  },
+  "ui": {
+    "settings.title": "Device settings",
+    "settings.voice": "Voice",
+    "settings.voice.play": "Play sample",
+    "settings.wake": "Wake phrase",
+    "settings.save": "Save"
+  }
+}

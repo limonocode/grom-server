@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="sky" data-phase="speak">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#76b3e4">
+  <title>Grom · Clouds</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23111614'/%3E%3Cpath d='M11 11v10M21 11v10' stroke='%23b3ff96' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="viewer.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="clouds"></div>
+    <div class="stars"></div>
+    <div class="horizon"></div>
+  </div>
+  <header>
+    <a class="brand" href="#sky" aria-label="Grom, Clouds"><i aria-hidden="true"></i>Grom</a>
+    <nav aria-label="Visual style">
+      <a href="#sky" aria-current="page">Clouds</a>
+      <a href="#web2000">Internet 2000</a>
+      <a href="#web3010">Internet 3010</a>
+    </nav>
+    <a class="compare-toggle" href="#compare"><i aria-hidden="true"></i>Compare</a>
+  </header>
+  <main>
+    <section class="stage" aria-label="Poster and display">
+      <figure class="frame window">
+        <figcaption class="titlebar" aria-hidden="true"><i></i>grom_2000.bmp<span>▣</span></figcaption>
+        <button class="artwork" type="button" aria-label="Enlarge poster">
+          <img alt="Grom in the clouds" width="800" height="1000" src="../../server/grokboard/web/static/skins/sky.png">
+          <span class="magnifier" aria-hidden="true"></span>
+        </button>
+        <div class="filebar" aria-hidden="true"><span>Ready</span><span>Color bitmap</span></div>
+      </figure>
+      <div class="player window">
+        <div class="titlebar" aria-hidden="true"><i></i>Grom Player.exe<span>▣</span></div>
+        <div class="console">
+          <div class="art-direction">
+            <h1 aria-live="polite">
+              <span class="above">Hello,</span>
+              <span class="below">I’m Grom.</span>
+            </h1>
+            <svg class="alarm" aria-hidden="true" viewBox="0 0 100 100" fill="none">
+              <defs>
+                <linearGradient id="red" x1="0" x2=".95" y1="0" y2=".18">
+                  <stop stop-color="#6b0905"/><stop offset=".23" stop-color="#f42b14"/><stop offset=".4" stop-color="#ff9981"/><stop offset=".52" stop-color="#e9200f"/><stop offset=".87" stop-color="#c70d03"/><stop offset="1" stop-color="#540200"/>
+                </linearGradient>
+                <radialGradient id="disc" cx=".59" cy=".58" r=".66">
+                  <stop stop-color="white"/><stop offset=".76" stop-color="#f3e8cd"/><stop offset="1" stop-color="#625448"/>
+                </radialGradient>
+              </defs>
+              <path d="M37 18 Q50 -4 63 18 M50 23V10 M44 10H56M30 33L20 16M70 33L80 16 M33 80L24 94M67 80L76 94" stroke="#573633" stroke-width="4" stroke-linecap="round"/>
+              <g fill="url(#red)" stroke="#ae2e1d" stroke-width="1">
+                <path d="M6 34C-2 19 20 -3 35 13L6 34Z M94 34C102 19 80 -3 65 13L94 34Z"/>
+                <circle cx="50" cy="52" r="37"/>
+              </g>
+              <circle cx="50" cy="52" r="32" fill="url(#disc)" stroke="#872512" stroke-width="2"/>
+              <circle cx="50" cy="52" r="26" stroke="#191d23" stroke-width="4.3" stroke-dasharray="1.7 11.914"/>
+              <path d="M50 33V52L65 57" stroke="#1b1816" stroke-width="2.7" stroke-linecap="round"/>
+              <path d="M48 54L68 35" stroke="#cb3023" stroke-width="1.8"/>
+              <circle cx="50" cy="52" r="3" fill="#cd2810"/>
+            </svg>
+          </div>
+          <div class="apparatus">
+            <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
+            <button type="button" class="dial" aria-label="Switch to “Standby”">
+              <span class="housing">
+                <span class="lcd">
+                  <svg viewBox="0 0 240 240" width="240" height="240" aria-hidden="true">
+                    <text class="heard" text-anchor="middle">
+                      <tspan x="120" y="52">What is seven</tspan>
+                      <tspan x="120" y="75">plus five?</tspan>
+                    </text>
+                    <g class="eye-pair">
+                      <rect x="73" y="92" width="22" height="56" rx="11"/>
+                      <rect x="145" y="92" width="22" height="56" rx="11"/>
+                    </g>
+                    <text class="reply" text-anchor="middle" x="120" y="192">Twelve.</text>
+                  </svg>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+        <div class="modes" role="group" aria-label="Display state">
+          <button type="button" data-choice="idle" aria-pressed="false">Standby</button>
+          <button type="button" data-choice="listen" aria-pressed="false">Listening</button>
+          <button type="button" data-choice="speak" aria-pressed="true">Speaking</button>
+        </div>
+        <div class="filebar" aria-hidden="true"><span>Grom</span><span>240 × 240</span></div>
+      </div>
+    </section>
+    <section class="comparison" aria-label="Compare posters" hidden>
+      <a href="#sky"><img width="800" height="1000" alt="Grom. Clouds" src="../../server/grokboard/web/static/skins/sky.png"><span>Clouds</span></a>
+      <a href="#web2000"><img width="800" height="1000" alt="Grom. Internet 2000" src="../../server/grokboard/web/static/skins/web2000.png"><span>Internet 2000</span></a>
+      <a href="#web3010"><img width="800" height="1000" alt="Grom. Internet 3010" src="../../server/grokboard/web/static/skins/web3010.png"><span>Internet 3010</span></a>
+    </section>
+  </main>
+  <footer>
+    <span class="hardware">SpotPear <i></i> 1.28″</span>
+    <div class="selector" aria-label="Browse posters">
+      <button type="button" aria-label="Previous poster" data-move="-1">←</button><span>01 / 03</span><button type="button" aria-label="Next poster" data-move="1">→</button>
+    </div>
+    <span class="voice">Carina <i></i> EN</span>
+  </footer>
+  <dialog aria-label="Full-size poster">
+    <button class="close" aria-label="Close" type="button" autofocus>×</button>
+    <img alt="" width="800" height="1000">
+    <a download>Save poster</a>
+  </dialog>
+</body>
+</html>
