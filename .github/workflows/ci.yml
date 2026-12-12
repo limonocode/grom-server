@@ -1,0 +1,60 @@
+name: Server CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libopus0 ffmpeg
+      - name: Install the package
+        run: python -m pip install ".[dev]"
+      - name: Check the installed entry point
+        run: python -I -m grokboard --check
+      - name: Check Python and dashboard scripts
+        run: |
+          ruff check grokboard tests tools ../e2e
+          node --check grokboard/web/static/board.js
+          node --check ../docs/skins/viewer.js
+      - name: Validate Compose with throwaway settings
+        run: |
+          export GB_MASTER_KEY="$(openssl rand -hex 32)"
+          export OTA_PUBLIC_URL=https://voice.example.invalid
+          docker compose --env-file /dev/null config --quiet
+      - name: Run server and loopback integration tests
+        run: python -m pytest -q tests ../e2e
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history with Gitleaks
+        env:
+          RELEASE: https://github.com/gitleaks/gitleaks/releases/download/v8.28.0
+        run: |
+          archive=gitleaks_8.28.0_linux_x64.tar.gz
+          curl -fsSL "$RELEASE/$archive" -o "$archive"
+          curl -fsSL "$RELEASE/gitleaks_8.28.0_checksums.txt" -o checksums.txt
+          grep "  $archive$" checksums.txt | sha256sum --check -
+          tar xzf "$archive" gitleaks
+          ./gitleaks git --config .gitleaks.toml --redact .

@@ -1,0 +1,14 @@
+<svg width="840" height="370" viewBox="0 0 840 370" xmlns="http://www.w3.org/2000/svg">
+  <filter id="fluff" x="-14%" y="-35%" width="130%" height="180%">
+    <feTurbulence baseFrequency=".013" numOctaves="6" type="fractalNoise" result="cloud"/>
+    <feDisplacementMap in="SourceGraphic" in2="cloud" scale="136" xChannelSelector="R" yChannelSelector="G"/>
+    <feGaussianBlur stdDeviation="9"/>
+  </filter>
+  <linearGradient id="t" x1=".57" y1=".1" x2=".49" y2="1">
+    <stop stop-color="#fffefa"/><stop offset=".46" stop-color="#fcfaf8"/><stop offset=".77" stop-color="#e1edf6"/><stop offset="1" stop-color="#abcdef" stop-opacity=".04"/>
+  </linearGradient>
+  <g filter="url(#fluff)" fill="url(#t)">
+    <path d="M53 264Q91 205 171 207Q216 143 281 146C298 36 469 26 492 127Q534 100 588 176Q654 178 688 244Q760 248 785 293L35 312Z"/>
+    <ellipse cx="93" cy="301" rx="50" ry="12"/><ellipse cx="712" cy="157" rx="62" ry="23"/><ellipse cx="206" cy="119" rx="36" ry="16"/>
+  </g>
+</svg>
