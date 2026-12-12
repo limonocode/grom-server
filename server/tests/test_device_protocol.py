@@ -62,6 +62,60 @@ def test_ota_check(web):
     assert "activation" in web.post(OTA, headers=D, json={}).json()
 
 
+def test_network_probes_leave_the_pairing_claim_untouched(web):
+    signup(web)
+    ident = bound(web)
+    store = web.app.state.store
+    before = dict(store.lookup(D["Device-Id"], D["Client-Id"]))
+    assert before["id"] == ident and before["token"] is None
+    for headers in (D, {}):
+        response = web.get(OTA, headers=headers)
+        assert response.json() == {"ok": True, "protocol": "xiaozhi"}
+        assert web.head(OTA, headers=headers).status_code == 200
+        assert store.lookup(D["Device-Id"], D["Client-Id"])["token"] is None
+        assert dict(store.lookup(D["Device-Id"], D["Client-Id"])) == before
+        assert response.headers["Cache-Control"] == "no-store"
+    assert web.post(OTA, headers=D, json={}).json()["websocket"]["token"]
+
+
+def test_upgrade_reuses_persistent_credential_and_settings(tmp_path):
+    config = Config(
+        db_path=str(tmp_path / "boards.db"),
+        master_key=os.urandom(32),
+        public_url="https://voice.example.invalid",
+    )
+    with TestClient(create_app(config), base_url=config.public_url) as web:
+        web.headers["Origin"] = config.public_url
+        signup(web)
+        ident = bound(web)
+        path = API + "devices/" + ident + "/settings"
+        desired = {"voice": "eve", "skin": "web3010", "wake": {"mode": "touch_only"}}
+        assert web.patch(path, json=desired).is_success
+        saved = web.get(path).json()
+        credential = web.post(OTA, headers=D, json={}).json()["websocket"]
+        session = web.cookies["gb"]
+    with TestClient(create_app(config), base_url=config.public_url) as web:
+        web.cookies.set("gb", session)
+        for version in ("0.1.0", "0.2.0"):
+            metadata = {"language": "en", "application": {"version": version}}
+            reply = web.post(OTA, headers=D, json=metadata).json()
+            assert "activation" not in reply
+            assert reply["websocket"] == {"url": credential["url"], "version": 1}
+        assert web.get(path).json() == saved
+        headers = {**D, "Authorization": "Bearer " + credential["token"]}
+        with web.websocket_connect("/xiaozhi/v1/", headers=headers) as ws:
+            ws.send_json({"type": "hello", "features": {"settings": True, "skin": True}})
+            assert ws.receive_json()["type"] == "hello"
+            settings = ws.receive_json()
+            assert all(settings[key] == value for key, value in desired.items())
+            assert "volume" not in settings
+            ws.send_json({"type": "settings_ack", "ok": True})
+            ws.send_json({"type": "ping"})
+            assert ws.receive_json()["type"] == "pong"
+            [board] = web.get(API + "devices").json()
+            assert board["id"] == ident and board["status"] == "applied"
+
+
 def test_hello(web):
     signup(web)
     ident = bound(web)

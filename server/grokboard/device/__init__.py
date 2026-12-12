@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
+from starlette.websockets import WebSocketDisconnect
 
 from .. import locale, wakeword
 from ..layers import Hooks
@@ -71,8 +72,11 @@ async def firmware_language(request):
 
 
 async def ota(request):
-    if request.method == "GET":
-        return JSONResponse({"ok": True, "protocol": "xiaozhi"})
+    # Starlette also routes HEAD to GET endpoints. A probe must never claim a token.
+    if request.method in {"GET", "HEAD"}:
+        return JSONResponse(
+            {"ok": True, "protocol": "xiaozhi"}, headers={"Cache-Control": "no-store"}
+        )
     s = request.app.state
     device, client = identity(request)
     language = await firmware_language(request)
@@ -107,11 +111,11 @@ async def ota(request):
         origin = urlsplit(s.config.public_url)
         protocol = "wss" if origin.scheme == "https" else "ws"
         websocket = {"url": f"{protocol}://{origin.netloc}/xiaozhi/v1/", "version": 1}
-        token = s.store.claim(device, client)
-        if token:
+        if row["token"] is None:
+            token = s.store.claim(device, client)
+            if not token:
+                raise HTTPException(409, "Token claim expired. Remove and pair again.")
             websocket["token"] = token
-        elif row["token"] is None:
-            raise HTTPException(409, "Token claim expired. Remove and pair again.")
         answer = {"websocket": websocket}
     answer["server_time"] = {"timestamp": int(time.time() * 1000), "timezone_offset": offset}
     return JSONResponse(answer, headers={"Cache-Control": "no-store"})
@@ -123,7 +127,7 @@ async def disconnect(state, device):
         ws, _, task = current
         try:
             await ws.close(code=4003)
-        except (RuntimeError, OSError):
+        except (RuntimeError, OSError, WebSocketDisconnect):
             pass
         if task is not asyncio.current_task() and not task.done():
             task.cancel()

@@ -191,6 +191,46 @@ async def test_first_audio_before_done_then_abort_cancels_upstream(mock_xai):
     assert mock_xai.connected == 0
 
 
+async def test_abort_with_ready_upstream_packet_cannot_restart_playback(mock_xai, monkeypatch):
+    """Make an already queued packet runnable just before the old reader is cancelled."""
+    from grokboard.gateway.session import Session
+    from grokboard.realtime import RealtimeBridge
+
+    waiting, release = asyncio.Event(), asyncio.Event()
+    events, interrupt = RealtimeBridge.events, Session.interrupt
+    sessions = []
+
+    async def buffered(rt):
+        count = 0
+        async for event in events(rt):
+            if event["type"] == "audio":
+                count += 1
+                if count == 4:
+                    waiting.set()
+                    await release.wait()
+            yield event
+
+    async def abort(session, notify=True):
+        if notify and session.playback:
+            sessions.append(session)
+            release.set()
+        await interrupt(session, notify)
+
+    monkeypatch.setattr(RealtimeBridge, "events", buffered)
+    monkeypatch.setattr(Session, "interrupt", abort)
+    mock_xai.frames = 8
+    mock_xai.allow_done.clear()
+    async with board(mock_url=mock_xai.url) as b:
+        b.speak()
+        await b.until("audio")
+        await asyncio.wait_for(waiting.wait(), 2)
+        b.send({"type": "abort"})
+        await b.until("tts", "stop")
+        b.send({"type": "ping"})
+        assert await b.read() == {"type": "pong", "session_id": sessions[0].id}
+        assert sessions[0].playback is None
+
+
 async def test_repack_audio_first_and_only_then_reply_to_tool(mock_xai):
     mock_xai.audio_first, mock_xai.frames, mock_xai.frame_ms = True, 8, 20
     mock_xai.tool_call = {"name": "get_time", "arguments": {}}

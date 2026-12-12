@@ -172,7 +172,7 @@ class Remote:
         # Draining the paced speaker may take more than a second. Continue
         # reading VAD events so speech_started can still interrupt the tail.
         if self.s.playback:
-            await self.s.playback.finish()
+            await self.s.playback.finish(tool_pending=bool(calls))
             self.s.playback = None
         if calls:
             for call_id, call in calls.items():
@@ -180,6 +180,7 @@ class Remote:
             await self.rt.send({"type": "response.create"})
         else:
             self.busy = self.proactive = False
+            self.s.tool_resume = False
             self.s.caption_pending = True
 
     def report_failure(self, task):
@@ -191,11 +192,16 @@ class Remote:
         partial = ""
         interrupted = False
         async for ev in self.rt.events():
+            # The socket reader can have a packet ready when its supervisor is
+            # cancelled. A detached reader must never start another playback.
+            if self.s.bridge is not self:
+                return
             kind = ev["type"]
             if kind == "error":
                 raise ValueError("Realtime service declined this session")
             if kind == "input_audio_buffer.speech_started":
                 self.s.touch()
+                self.s.tool_resume = False
                 interrupted = True
                 await self.s.media.stop()
                 await self.stop_finishing()

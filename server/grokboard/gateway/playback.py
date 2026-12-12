@@ -131,7 +131,7 @@ class Playback:
                     break
                 packet = await self.queue.get()
 
-    async def finish(self):
+    async def finish(self, *, tool_pending=False):
         self.complete = True
         await self.put(None)
         await self.task
@@ -139,6 +139,7 @@ class Playback:
             self.session.hooks.assistant(self.text)
         if self.started:
             await self.reveal(final=True)
+            self.session.tool_resume = tool_pending
             await self.session.send("tts", state="stop")
             self.started = False
 

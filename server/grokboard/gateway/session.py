@@ -36,6 +36,7 @@ class Session:
             config.backend == "mock" and not config.mock_url
         )
         self.listening = self.received = False
+        self.tool_resume = False
         self.last_voice = None
         self.mode = "auto"
         self.recording = deque(maxlen=1500)
@@ -83,6 +84,7 @@ class Session:
 
     async def interrupt(self, notify=True):
         self.interrupting = True
+        self.tool_resume = False
         self.caption_pending = True
         self.listening = self.received = False
         self.last_voice = None
@@ -206,6 +208,13 @@ class Session:
         elif kind == "listen":
             state = msg.get("state")
             if state == "start":
+                # The board rearms immediately after a spoken tool preamble.
+                # Keep the pending call and its follow-up on the same connection.
+                if self.bridge and self.tool_resume and msg.get("mode") == "realtime":
+                    self.tool_resume = False
+                    self.mode = "realtime"
+                    self.listening = True
+                    return
                 await self.media.stop()
                 if self.local or self.playback or (self.bridge and self.bridge.busy):
                     await self.interrupt()
