@@ -493,3 +493,34 @@ def test_skins_keep_each_boards_preferences_independent(web, monkeypatch):
     for skin in ("web2000", "web3010"):
         assert f'<article class="board" data-skin="{skin}">' in html
         assert html.count(f'value="{skin}" checked') == 1
+
+
+def test_square_profile_and_protected_wake(web):
+    from grokboard.device import ROUND, SQUARE
+
+    signup(web)
+    ident = bound(web)
+    path = API + f"devices/{ident}/settings"
+    assert web.post(OTA, headers=D, json={"board": {"type": SQUARE}}).status_code == 200
+    saved = web.get(path).json()
+    assert saved["hardware"] == SQUARE
+    assert saved["wake"]["model"] == "local_template_v1"
+    assert web.patch(path, json={"hardware": ROUND}).status_code == 400
+    assert web.patch(path, json={"wake": {"mode": "preset", "preset": "hi_esp"}}).status_code == 400
+    assert web.patch(path, json={"wake": {"mode": "touch_only"}}).status_code == 200
+    assert web.post(OTA, headers=D, json={"board": {"type": ROUND}}).status_code == 200
+    assert web.get(path).json()["hardware"] == SQUARE
+    assert "Zhengchen 1.54" in web.get("/").text
+
+
+def test_round_profile_does_not_offer_local_templates(web):
+    from grokboard.device import ROUND
+
+    signup(web)
+    ident = bound(web)
+    path = API + f"devices/{ident}/settings"
+    web.post(OTA, headers=D, json={"board": {"type": ROUND}})
+    assert web.get(path).json()["hardware"] == ROUND
+    body = {"wake": {"mode": "preset", "preset": "local_phrase"}}
+    assert web.patch(path, json=body).status_code == 400
+    assert "SpotPear 1.28" in web.get("/").text

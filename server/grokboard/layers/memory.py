@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 from ..emotions import detect_mood
 from .context import language, localized
@@ -55,37 +56,43 @@ def import_facts(store, user_id, facts, *, apply=False):
     return list(accepted)
 
 
-def record_topic(store, uid, settings, text):
+def record_topic(store, uid, settings, text, *, now=None):
     """Incrementally update the last six user topics, only in encrypted storage."""
     state = store.items(uid, "memory")
     count = state.get("turns", 0) + 1
-    topics = (state.get("topics", []) + [text.strip()[:160]])[-6:]
+    now = time.time() if now is None else now
+    recent = [item for item in state.get("recent", []) if now - item["ts"] <= 7 * 86400]
+    recent.append({"text": text.strip()[:160], "ts": now})
+    topics = [row["text"] for row in recent[-6:]]
+    store.put(uid, "memory", "recent", recent[-12:])
     store.put(uid, "memory", "topics", topics)
     store.put(uid, "memory", "turns", count)
     if should_summarize(count):
         summary = " / ".join(dict.fromkeys(t[:110] for t in topics[-5:]))
         store.put(uid, "memory", "summary", summary)
-        mood = detect_mood(" ".join(topics[-5:]), language(settings).split("-")[0])
-        tone = {
-            "anger": "calm",
-            "sadness": "gentle",
-            "anxiety": "reassuring",
-            "joy": "upbeat",
-            "interest": "curious",
-        }.get(mood, "neutral")
-        store.put(uid, "memory", "tone", tone)
+        store.put(uid, "memory", "summary_time", now)
+    mood = detect_mood(text, language(settings).split("-")[0])
+    hint = {
+        "anger": "calm",
+        "sadness": "gentle",
+        "anxiety": "reassuring",
+        "joy": "upbeat",
+        "interest": "curious",
+    }.get(mood, "neutral")
+    store.put(uid, "memory", "tone", hint)
     if count % 6 == 0:
         patterns = localized(settings).get("facts", _EXTRACT)
-        for phrase in topics:
+        for phrase in reversed(topics):
             for key, pattern in patterns.items():
                 match = re.fullmatch(pattern, phrase.rstrip(".!"), re.IGNORECASE)
                 if match and key in ALLOWED_KEYS and key not in store.facts(uid):
                     store.remember(uid, key, match.group(1).strip())
     if (
         settings.get("observer") is True
+        and count >= 8
         and count % 4 == 0
         and count - state.get("last_offer", -5) >= 5
-        and state.get("tone") == "curious"
+        and state.get("tone") == hint == "curious"
         and store.items(uid, "notes")
     ):
         store.put(uid, "memory", "last_offer", count)

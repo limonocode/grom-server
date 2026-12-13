@@ -15,6 +15,9 @@ from starlette.websockets import WebSocketDisconnect
 from .. import locale, wakeword
 from ..layers import Hooks
 
+SQUARE = "zhengchen-1.54tft-wifi"
+ROUND = "sp-esp32-s3-1.28-box"
+HARDWARE = (SQUARE, ROUND)
 SKINS = ("sky", "web2000", "web3010")
 
 
@@ -42,6 +45,8 @@ def defaults(config, saved=None):
         "observer": False,
         "extras": [],
     }
+    if saved and saved.get("hardware") == SQUARE:
+        settings["wake"] = wakeword.validate("preset", "local_phrase")
     settings.update(saved or {})
     if settings["language"] not in languages():
         settings["language"] = locale.DEFAULT_LOCALE
@@ -56,19 +61,25 @@ def identity(conn):
     return device, client
 
 
-async def firmware_language(request):
+async def firmware_hints(request):
     """Treat the optional locale as a pairing hint. Preserve legacy OTA bodies."""
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 16384:
-            return None
+            return {}
         body.extend(chunk)
     try:
         data = json.loads(body)
     except (ValueError, RecursionError):
-        return None
+        return {}
     language = data.get("language") if isinstance(data, dict) else None
-    return language if language in languages() else None
+    hints = {}
+    if isinstance(language, str) and language in languages():
+        hints["language"] = language
+    board = data.get("board") if isinstance(data, dict) else None
+    if isinstance(board, dict) and board.get("type") in HARDWARE:
+        hints["hardware"] = board["type"]
+    return hints
 
 
 async def ota(request):
@@ -79,19 +90,20 @@ async def ota(request):
         )
     s = request.app.state
     device, client = identity(request)
-    language = await firmware_language(request)
+    hints = await firmware_hints(request)
     row = s.store.lookup(device, client)
     if row is None and s.store.user_for_device(device) is not None:
         raise HTTPException(403, "Device identity mismatch")
     if (
-        language
+        hints
         and row is not None
         and row["token"] is None
         and row["claim_until"] > time.time()
     ):
         current = s.store.get_settings(row["uid"], row["id"])
-        if "language" not in current:
-            s.store.set_settings(row["uid"], row["id"], {"language": language})
+        updates = {k: v for k, v in hints.items() if k not in current}
+        if updates:
+            s.store.set_settings(row["uid"], row["id"], updates)
     if request.url.path.endswith("activate"):
         return JSONResponse({"active": bool(row)}, status_code=200 if row else 202)
     offset = 180
@@ -156,9 +168,15 @@ async def websocket(ws):
         override = os.getenv("XAI_API_KEY_" + ident.upper())
         if override:
             config = replace(config, xai_api_key=override)
-    conf = defaults(config, s.store.get_settings(uid, ident))
+    current = s.store.get_settings(uid, ident)
+    reported = ws.headers.get("x-grom-board")
+    # Old pairings can acquire a hardware profile after an authenticated reconnect.
+    if reported in HARDWARE and "hardware" not in current:
+        current = s.store.set_settings(uid, ident, {"hardware": reported})
+    conf = defaults(config, current)
     hooks = Hooks(s.store, uid, ident, conf)
-    hooks.providers = from_environment(config)
+    hooks.jobs = s.jobs
+    hooks.providers = from_environment(config, user_id=uid, device_id=ident, settings=conf)
 
     def ack(ok, error=""):
         latest = defaults(config, s.store.get_settings(uid, ident))

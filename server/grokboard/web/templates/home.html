@@ -55,7 +55,7 @@
 </div>
 <div class="controls">
 <div class="row identity">
-<div><span class="small">ESP32-S3 / {{'%02d'|format(loop.index)}}</span><h2 class="board-name">{{ t('My board') if b.name=='My board' else b.name }}</h2></div>
+<div><span class="small">{{ {'zhengchen-1.54tft-wifi':'Zhengchen 1.54','sp-esp32-s3-1.28-box':'SpotPear 1.28'}.get(b.hardware,'ESP32-S3') }} / {{'%02d'|format(loop.index)}}</span><h2 class="board-name">{{ t('My board') if b.name=='My board' else b.name }}</h2></div>
 <span class="dot{% if d.online %} online{% endif %}">{{t('Online') if d.online else t('Standby')}}</span>
 </div>
 <form class="settings" method="post" data-path="devices/{{d.id}}/settings" data-method="PATCH">
@@ -73,7 +73,10 @@
 <label>{{t('Voice')}}<select name="voice">{% for v,desc in voices %}<option value="{{v}}"{% if language=='en' %} title="{{desc}}"{% endif %} {% if b.voice==v %}selected{% endif %}>{{ v|capitalize }}</option>{% endfor %}</select></label>
 <label>{{t('Persona')}}<select name="persona">{% for p in personas %}<option value="{{p}}" {% if b.persona==p %}selected{% endif %}>{{t(p)|capitalize}}</option>{% endfor %}</select></label>
 <label>{{t('Language')}}<select name="language">{% for code,label in languages.items() %}<option value="{{code}}" {% if b.language==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>{{t('Wake setting')}}<select name="wake">{% for value,label in [('ni_hao_xiaozhi','Ni hao Xiaozhi'),('hi_esp','Hi ESP'),('touch_only',t('Touch only'))] %}<option value="{{value}}" {% if b.wake.preset==value or b.wake.mode==value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+{% set square = b.hardware == 'zhengchen-1.54tft-wifi' %}
+{% set modes = [('local_phrase',t('Learned on device')),('touch_only',t('Button only'))] if square else [('ni_hao_xiaozhi','Ni hao Xiaozhi'),('hi_esp','Hi ESP'),('touch_only',t('Touch only'))] %}
+<label>{{t('Wake setting')}}<select name="wake">{% for value,label in modes %}<option value="{{value}}" {% if b.wake.preset==value or b.wake.mode==value %}selected{% endif %}>{{label}}</option>{% endfor %}</select>
+{% if square %}<small>{{t('Hold both volume keys for two seconds and say the same phrase twice when prompted.')}}</small>{% endif %}</label>
 <label>{{t('Speed')}}<input type="number" step="0.05" min="0.7" max="1.5" name="speed" value="{{b.speed}}" required></label>
 <label>{{t('Mode')}}<select name="mode">{% for mode in ['default','adhd','learn','game','calm'] %}<option value="{{mode}}" {% if b.mode==mode %}selected{% endif %}>{{t(mode)}}</option>{% endfor %}</select></label>
 <label>{{t('Empathy')}}<input type="number" step="1" min="-10" max="10" name="pity" value="{{b.pity}}" required></label>
@@ -85,7 +88,9 @@
 <label>{{t('UTC offset in minutes')}}<input name="timezone_offset" value="{{b.timezone_offset}}" type="number" min="-720" max="840" required></label>
 <label class="check"><input type="checkbox" name="memory" {% if b.memory %}checked{% endif %}>{{t('Use account memory')}}</label>
 <label class="check"><input type="checkbox" name="observer" {% if b.observer %}checked{% endif %}>{{t('Proactive suggestions')}}</label>
-<h3>{{t('Extensions')}}</h3><div class="grid">{% for x in extras %}<label class="check"><input type="checkbox" name="extras" value="{{x}}" {% if x in b.extras %}checked{% endif %}>{{t(x)}}</label>{% endfor %}</div>
+<h3>{{t('Extensions')}}</h3>
+<p class="small">{{t('Server tools')}} · {% for tool in d.available %}{{t(tool)}}{% if not loop.last %}, {% endif %}{% else %}{{t('Disabled')}}{% endfor %}</p>
+<div class="grid">{% for x in extras %}<label class="check"><input type="checkbox" name="extras" value="{{x}}" {% if x in b.extras %}checked{% endif %}>{{t(x)}}{% if x in media_names and x not in d.media %} · {{t("Unavailable")}}{% endif %}</label>{% endfor %}</div>
 </details>
 <div class="row save"><button>{{t('Save settings')}}</button>
 <small class="save-state" role="status" data-preview="{{t('Unsaved changes')}}" data-saved="{{t('Saved for the next connection')}}">{{t('Board settings')}} · {{ t(d.status) }}</small></div>
@@ -112,7 +117,8 @@
 <small>{{t('Connection time includes setup. Live charges require provider usage data.')}}</small>
 {% for event in usage[:30] %}<p class="row"><code>{{event.device[:8]}} · {{t(event.backend)}}</code><span>{{event.seconds|round(1)}} s · {{t(event.reason)}}</span></p>{% endfor %}</div>
 {% for title,items in [('Inbox',inbox),('Reminders',reminders),('Notes',notes),('Files',artifacts)] %}<div class="panel"><h2>{{t(title)}}</h2>
-{% for k,item in items.items() %}{% if title=='Files' %}<a href="/api/v1/artifacts/{{k}}">{{item.type}} · {{k[:8]}}</a>{% else %}<p>{{item.text if item is mapping else item}}</p>{% endif %}{% else %}<small>{{t('Nothing here yet.')}}</small>{% endfor %}</div>{% endfor %}
+{% for k,item in items.items() %}{% if title=='Files' %}<a href="/api/v1/artifacts/{{k}}">{{item.type}} · {{k[:8]}}</a>{% if item.type=="video" and item.text.startswith("https://") %} <a rel="noopener noreferrer" target="_blank" href="{{item.text}}">{{t("Open temporary video")}}</a>{% endif %}{% else %}<p>{{item.text if item is mapping else item}}</p>
+{% if title=="Inbox" and item is mapping %}{% for link in item.get("sources",[]) if link.startswith("https://") %}<a rel="noopener noreferrer" target="_blank" href="{{link}}">{{t("Source")}} {{loop.index}}</a> {% endfor %}{% endif %}{% endif %}{% else %}<small>{{t('Nothing here yet.')}}</small>{% endfor %}</div>{% endfor %}
 </section>
 <section class="view" id="account" hidden><h1>{{t('Account')}}</h1>
 <div class="panel"><h2>{{session.name}}</h2><p>{{t(session.role)}}</p>

@@ -88,6 +88,7 @@ def create_app(config=None, *, store=None):
             config.db_path, master_key=config.master_key, key_dir=config.key_dir
         )
         state.online = {}
+        state.jobs = {}
         state.demo_uid = None
         if config.demo:
             state.demo_uid = state.store.create_user("Demo", role="owner")
@@ -103,6 +104,10 @@ def create_app(config=None, *, store=None):
             await asyncio.gather(worker, return_exceptions=True)
             for device in list(state.online):
                 await disconnect(state, device)
+            jobs = list(state.jobs)
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
             if store is None:
                 state.store.close()
 

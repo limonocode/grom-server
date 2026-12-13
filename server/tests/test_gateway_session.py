@@ -583,3 +583,45 @@ async def test_no_late_captions_after_upstream_cancellation(mock_xai):
         events = await b.until("tts", "stop")
         assert {e["turn_id"] for e in captions(events)} == {2}
         assert captions(events, "assistant")[-1]["text"] == "Another reply"
+
+
+async def test_voice_tool_result_waits_for_playback_and_retains_sources(mock_xai):
+    from grokboard.accounts import Store
+    from grokboard.background.agent import Answer
+    from grokboard.layers import Hooks as Conversation
+
+    mock_xai.frames = 2
+    mock_xai.tool_call = {"name": "web_search", "arguments": {"question": "Find the guide"}}
+    release = asyncio.Event()
+    calls = []
+
+    async def lookup(question):
+        calls.append(question)
+        await release.wait()
+        return Answer("Guide found.", ["https://docs.example.org/guide"])
+
+    store = Store()
+    uid = store.create_user("test")
+    device = store.bind_device(uid, store.issue_bind_code("unit"))
+    h = Conversation(store, uid, device, {})
+    h.jobs = {}
+    h.providers["web_search"] = lookup
+    async with board(mock_url=mock_xai.url) as b:
+        b.hooks.call = h.call
+        b.hooks.schemas = h.schemas
+        b.hooks.instructions = h.instructions
+        b.hooks.drain = h.drain
+        b.speak()
+        await b.until("tts", "stop")
+        await b.until("tts", "stop")
+        assert calls == ["Find the guide"]
+        outputs = [e["item"] for e in mock_xai.received if e["type"] == "conversation.item.create"]
+        assert [item["type"] for item in outputs] == ["function_call_output"]
+        assert json.loads(outputs[0]["output"])["status"] == "started"
+        release.set()
+        await b.until("tts", "stop")
+        assert b.hooks.assistants[-1] == "Guide found."
+        record, = store.items(uid, "inbox").values()
+        assert record["sources"] == ["https://docs.example.org/guide"]
+    await h.aclose()
+    store.close()

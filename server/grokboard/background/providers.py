@@ -10,6 +10,8 @@ from functools import partial
 
 import httpx
 
+from . import agent
+from .agent import respond as reason
 from .audio import streams
 
 
@@ -44,30 +46,12 @@ async def weather(city, *, transport=None):
         }
 
 
-async def reason(question, *, key, model, search=None, transport=None):
-    body = {"model": model, "input": question, "store": False}
-    if search:
-        body["tools"] = [{"type": search}]
-    async with httpx.AsyncClient(transport=transport, timeout=20) as client:
-        reply = await client.post(
-            "https://api.x.ai/v1/responses",
-            json=body,
-            headers={"Authorization": f"Bearer {key}"},
-        )
-        lines = [
-            p["text"]
-            for item in reply.raise_for_status().json()["output"]
-            if item.get("type") == "message"
-            for p in item["content"]
-            if p["type"] == "output_text"
-        ]
-    if not lines:
-        raise ValueError("Missing answer")
-    return " ".join(lines)[:3500]
-
-
 def document(artifact):
     kind, text = artifact["type"], artifact["text"]
+    if kind == "speech":
+        return "speech.mp3", base64.b64decode(text, validate=True), "audio/mpeg"
+    if kind == "video" and agent.checked_url(text):
+        return "video.url", (text + "\r\n").encode(), "text/uri-list"
     if kind == "image":
         header, _, data = text.partition(",")
         filetypes = {
@@ -112,10 +96,7 @@ def _send_telegram(token, chat_id, text):
             {"Content-Type": kind},
         )
         response = conn.getresponse()
-        return (
-            response.status == 200
-            and json.loads(response.read(65536)).get("ok") is True
-        )
+        return response.status == 200 and json.loads(response.read(65536)).get("ok") is True
     finally:
         conn.close()
 
@@ -124,7 +105,18 @@ async def _telegram(chat_id, text, *, token):
     return await asyncio.to_thread(_send_telegram, token, chat_id, text)
 
 
-def from_environment(config):
+def _references(user_id, device_id):
+    # A new owner of the same hardware must not inherit the previous owner's library.
+    if not user_id or not device_id:
+        return {}
+    try:
+        row = json.loads(os.getenv("GB_REFERENCES") or "{}")[f"{user_id}/{device_id}"]
+        return row if isinstance(row, dict) else {}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def from_environment(config, *, user_id=None, device_id=None, settings=None):
     enabled = {k.strip() for k in os.getenv("GB_ENABLE_TOOLS", "").split(",")}
     result = streams(enabled, network=config.backend == "live")
     if config.backend != "live":
@@ -132,24 +124,49 @@ def from_environment(config):
     if "weather" in enabled:
         result["get_weather"] = weather
     if "telegram" in enabled and os.getenv("TELEGRAM_BOT_TOKEN"):
-        result["telegram_send"] = partial(
-            _telegram, token=os.environ["TELEGRAM_BOT_TOKEN"]
-        )
+        result["telegram_send"] = partial(_telegram, token=os.environ["TELEGRAM_BOT_TOKEN"])
         result["telegram_file"] = result["telegram_send"]
-    model = os.getenv("GB_REASONING_MODEL")
-    if model:
-        for tool in ("think_deep", "web_search", "x_search"):
-            if tool in enabled:
-                result[tool] = partial(
-                    reason,
-                    model=model,
-                    key=config.xai_api_key,
-                    search=None if tool == "think_deep" else tool,
-                )
-    if "make_image" in enabled and os.getenv("GB_IMAGE_MODEL"):
-        result["make_image"] = partial(
-            image, key=config.xai_api_key, model=os.environ["GB_IMAGE_MODEL"]
+    if "xai" in enabled:
+        enabled.update(set(agent.QUESTION_TOOLS) - {"search_mcp"})
+        enabled.update(agent.MEDIA)
+    refs = _references(user_id, device_id)
+    settings = settings or {}
+    key = config.xai_api_key
+    model = os.getenv("GB_REASONING_MODEL", "").strip() or "grok-4.3"
+    for name in enabled.intersection(agent.QUESTION_TOOLS):
+        kwargs = {}
+        if name == "search_files":
+            collection = refs.get("collection")
+            if not isinstance(collection, str) or not re.fullmatch(
+                r"[a-zA-Z0-9_-]{1,160}", collection
+            ):
+                continue
+            kwargs["collection"] = collection
+        elif name == "search_mcp":
+            if not (mcp := agent.reference_settings(refs)):
+                continue
+            kwargs["mcp"] = mcp
+        result[name] = partial(
+            reason, model=model, key=key, search=agent.TOOL_KIND.get(name), **kwargs
         )
+    for name in enabled.intersection(agent.MEDIA):
+        if name in ("make_image", "edit_image"):
+            result[name] = partial(
+                image, key=key, model=os.getenv("GB_IMAGE_MODEL") or "grok-imagine-image"
+            )
+        elif name == "describe_image":
+            result[name] = partial(reason, key=key, model=model)
+        elif name in ("make_video", "animate_image"):
+            result[name] = partial(
+                agent.video, key=key, model=os.getenv("GB_VIDEO_MODEL") or "grok-imagine-video"
+            )
+        elif name == "narrate":
+            result[name] = partial(
+                agent.narrate,
+                key=key,
+                voice=settings.get("voice", config.voice),
+                language=settings.get("language", "en").split("-")[0],
+            )
     if os.getenv("GB_MEDIA_KEY") and os.getenv("GB_MEDIA_PORT", "").isdigit():
         port = int(os.environ["GB_MEDIA_PORT"])
         if 1 <= port <= 65535:
@@ -168,25 +185,22 @@ def telegram_sender(config, store):
 
     async def send(user_id, item):
         chat = store.items(user_id, "links").get("telegram", {})
-        return bool(chat.get("chat_id")) and await provider(
-            chat["chat_id"], item["text"]
-        )
+        return bool(chat.get("chat_id")) and await provider(chat["chat_id"], item["text"])
 
     return send
 
 
-async def image(prompt, *, key, model, transport=None):
-
-    async with httpx.AsyncClient(transport=transport, timeout=22) as client:
+async def image(prompt, *, key, model, transport=None, image=None):
+    body = {"model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"}
+    endpoint = "generations"
+    if image:
+        endpoint = "edits"
+        body["image"] = {"url": image, "type": "image_url"}
+    async with httpx.AsyncClient(transport=transport, timeout=70) as client:
         response = await client.post(
-            "https://api.x.ai/v1/images/generations",
+            f"{agent.API}/images/{endpoint}",
             headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": model,
-                "prompt": prompt,
-                "n": 1,
-                "response_format": "b64_json",
-            },
+            json=body,
         )
         encoded = response.raise_for_status().json()["data"][0]["b64_json"]
     if len(encoded) > 8_000_000:
@@ -201,9 +215,7 @@ async def image(prompt, *, key, model, transport=None):
 
 async def media(*, device_id, preset, action, port, key, transport=None):
     # The server administrator supplies the fixed local adapter. Never proxy a model URL.
-    async with httpx.AsyncClient(
-        transport=transport, timeout=3, trust_env=False
-    ) as client:
+    async with httpx.AsyncClient(transport=transport, timeout=3, trust_env=False) as client:
         reply = await client.post(
             f"http://127.0.0.1:{port}/v1/{action}",
             headers={"Authorization": f"Bearer {key}"},

@@ -8,6 +8,7 @@ from contextlib import suppress
 
 import websockets
 
+from ..background.agent import voice_tools
 from ..layers.context import language, localized
 from ..realtime import RealtimeBridge
 from .playback import Playback, retry_phrase
@@ -42,7 +43,7 @@ class Remote:
             speed=s.settings.get("speed", 1.0),
             keyterms=s.settings.get("keyterms", localized(s.settings).get("keyterms", ())),
             instructions=s.hooks.instructions(),
-            tools=s.hooks.schemas(),
+            tools=voice_tools(s),
             live=live,
             binary=True,
             conversation_id=s.conversation_id,

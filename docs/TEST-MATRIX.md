@@ -20,3 +20,7 @@ Run the [verification commands](../README.md) from a source checkout. The defaul
 - Deleting a fact clears the current fact and cached summary. A newly generated weekly review can still quote the original conversation until history is cleared. Voice tools accept a fixed list of keys. Use the dashboard to remove other keys.
 - The demo client only supports loopback HTTP and WebSocket. Validate a deployed HTTPS and WSS endpoint separately with an invited test account and a compatible client.
 - The usage view estimates the voice connection cost. It does not reconcile charges for optional integrations.
+
+## Dual-board voice tools
+
+Use `tests/test_agent.py` for HTTP contracts, scoped references, opt-out, cancellation, delayed work and follow-up checks. `tests/test_gateway_session.py` drives real Opus packets and a loopback Realtime peer through the function-call and delayed-answer sequence. `tests/test_device_protocol.py` checks both hardware hints, settings and dashboard controls. The paired firmware suite also runs the C wire adapter against this gateway. Provider-specific media formats, spoken tone, background noise and physical controls need live acceptance before a stable release.

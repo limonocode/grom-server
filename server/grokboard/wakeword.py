@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 PRESETS = {
+    "local_phrase": {"label": "Learned on device", "model": "local_template_v1"},
     "hi_esp": {"label": "Hi ESP", "model": "wn9_hiesp"},
     "ni_hao_xiaozhi": {"label": "Ni hao Xiaozhi", "model": "wn9_nihaoxiaozhi_tts"},
 }

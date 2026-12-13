@@ -4,6 +4,12 @@ A self-hosted voice server for XiaoZhi-compatible boards. Pair a device, choose 
 
 **Status** · Pre-release. The included virtual board exercises pairing, streaming audio, interruption and reconnection on loopback. Physical audio quality, device provisioning and deployment depend on your hardware and network.
 
+## Version 0.2.0-alpha.1
+
+The same gateway serves the round SpotPear 1.28 and square Zhengchen 1.54 profiles. Pairing, speech and captions use the shared [Grom firmware](https://github.com/limonocode/grom-firmware). The dashboard exposes the appropriate activation controls after the device reports its profile. The square board learns its wake phrase locally.
+
+The [operator guide](docs/TOOLS.md) covers web and X search, provider-side calculations, scoped document lookup, image and video tools, speech files and per-owner results. Network tools require an explicit live deployment. The test suite uses synthetic inputs and a local Realtime peer.
+
 ## Run the offline demo
 
 Install Python 3.11 or newer and the system Opus library. On Debian or Ubuntu the library package is `libopus0`. On macOS use `brew install opus`. FFmpeg enables MP3 playback tests. Start from the root of this checkout.

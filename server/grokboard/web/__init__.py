@@ -17,8 +17,9 @@ from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from .. import locale, voices, wakeword
-from ..background.providers import document
-from ..device import SKINS, defaults, disconnect, languages
+from ..background.agent import MEDIA, QUESTION_TOOLS
+from ..background.providers import document, from_environment
+from ..device import SKINS, SQUARE, defaults, disconnect, languages
 from ..layers import EXTRA_TOOLS, invalidate_memory, persona_names
 
 ROOT = Path(__file__).parent
@@ -118,11 +119,25 @@ def settings(data, config):
     return data
 
 
+def cancel_jobs(s, uid, device=None, settings=None):
+    """Cancel work on account removal, board revocation or withdrawn consent."""
+    for task, (owner, board, kind) in list(s.jobs.items()):
+        if uid != owner or (device is not None and device != board):
+            continue
+        if settings is None or settings.get("memory") is False or (
+            kind in EXTRA_TOOLS and kind not in settings.get("extras", ())
+        ):
+            task.cancel()
+
+
 def boards(s, uid):
     result = s.store.devices(uid)
     for row in result:
         row["settings"] = defaults(s.config, row["settings"])
         row["online"] = row["id"] in s.online
+        providers = from_environment(s.config, user_id=uid, device_id=row["id"], settings=row["settings"])
+        row["available"] = sorted(set(providers).intersection(QUESTION_TOOLS))
+        row["media"] = sorted(set(providers).intersection(MEDIA))
     return result
 
 
@@ -147,6 +162,7 @@ async def home(request):
             "artifacts": s.store.items(uid, "artifacts"),
             "personas": persona_names(),
             "extras": EXTRA_TOOLS,
+            "media_names": MEDIA,
             "voices": [pair for pair in voices.CATALOG if pair[0] in presets],
             "samples": [v for v in voices.VOICE_IDS if cache.path_for(v).is_file()],
         }
@@ -340,7 +356,16 @@ async def api(request):
         current = store.get_settings(uid, ident)
         if action == "settings":
             if method == "PATCH":
-                current = store.set_settings(uid, ident, settings(data, s.config))
+                changes = settings(data, s.config)
+                wake = changes.get("wake")
+                if (wake and wake["mode"] != "touch_only"
+                    and (wake.get("preset") == "local_phrase") != (current.get("hardware") == SQUARE)):
+                    raise ValueError("Wake mode not available on this board")
+                current = store.set_settings(uid, ident, changes)
+                if "memory" in changes or "extras" in changes:
+                    cancel_jobs(s, uid, ident, current)
+                if changes.get("memory") is False and ident in s.online:
+                    await disconnect(s, ident)
             if method in ("PATCH", "GET"):
                 return reply(defaults(s.config, current))
         if action == "say" and method == "POST":
@@ -352,6 +377,7 @@ async def api(request):
             queue.put_nowait(field(data, "text", 1, 800))
             return reply({"queued": True})
         if not action and method == "DELETE":
+            cancel_jobs(s, uid, ident)
             store.revoke(uid, ident)
             await disconnect(s, ident)
             return reply({"ok": True})
@@ -417,6 +443,7 @@ async def api(request):
             raise PermissionError
         # Cascade device credentials and user sessions before yielding to a reconnect.
         active = [ident for ident, (_, hooks, _) in s.online.items() if hooks.user_id == uid]
+        cancel_jobs(s, uid)
         store.delete_user_data(uid)
         for ident in active:
             current = s.online.get(ident)

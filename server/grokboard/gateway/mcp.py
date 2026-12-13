@@ -3,6 +3,9 @@
 import asyncio
 import itertools
 
+from .. import __version__
+from ..background.agent import voice_tools
+
 ALLOWED = {
     "self.audio_speaker.set_volume": "volume",
     "self.screen.set_brightness": "brightness",
@@ -33,7 +36,7 @@ class DeviceTools:
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "grok-board", "version": "0.1"},
+                "clientInfo": {"name": "grok-board", "version": __version__},
             },
             self.initializing,
         )
@@ -67,7 +70,7 @@ class DeviceTools:
                     self.session.bridge.enqueue(
                         {
                             "type": "session.update",
-                            "session": {"tools": self.session.hooks.schemas()},
+                            "session": {"tools": voice_tools(self.session)},
                         }
                     )
                 return
