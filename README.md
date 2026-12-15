@@ -1,5 +1,7 @@
 # Grom Server
 
+The default branch includes device reconnection and the Zhengchen profile. [Grom Desk](https://github.com/limonocode/grom-desk) adds a separate Mac route for an existing Grok Bot conversation and [MCP results](https://github.com/limonocode/grom-desk/blob/main/docs/MCP.md). Use [Grom Doctor](https://github.com/limonocode/grom-doctor) to check the board and candidate image locally. The standard gateway below starts Voice API sessions.
+
 A self-hosted voice server for XiaoZhi-compatible boards. Pair a device, choose its voice and appearance, and control what the assistant remembers. The dashboard, device gateway and background reminders run in one Python process. The default demo uses test audio and works without an API key.
 
 **Status** · Pre-release. The included virtual board exercises pairing, streaming audio, interruption and reconnection on loopback. Physical audio quality, device provisioning and deployment depend on your hardware and network.
